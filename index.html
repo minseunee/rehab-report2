@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PT-CR Solution | 통합 재활 관리 시스템</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; background-color: #fdfbf7; color: #44403c; -webkit-tap-highlight-color: transparent; }
+        .chart-container { position: relative; width: 100%; height: 260px; margin: 0 auto; }
+        .card { background: white; border-radius: 1.5rem; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); border: 1px solid #f3f4f6; transition: all 0.2s ease; }
+        .active-tab { background-color: #b45309; color: white; border-color: #b45309; box-shadow: 0 4px 10px rgba(180, 83, 9, 0.2); }
+        .inactive-tab { background-color: white; color: #92400e; border-color: #fcd34d; }
+        .input-field { width: 100%; background-color: #f9fafb; border: 1px solid #e5e7eb; padding: 0.6rem; border-radius: 0.75rem; font-size: 0.875rem; outline: none; }
+        .input-field:focus { border-color: #b45309; background-color: white; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; padding: 1.5rem; backdrop-blur: 4px; }
+        .modal.active { display: flex; }
+        .clickable:active { transform: scale(0.96); opacity: 0.9; }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- 상단 네비게이션 -->
+    <nav class="bg-white/90 backdrop-blur-md sticky top-0 z-50 border-b border-stone-200 px-6 py-4">
+        <div class="max-w-md mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <span class="text-xl">🏥</span>
+                <h1 class="font-bold text-lg text-stone-800 tracking-tight">PT-CR Solution</h1>
+            </div>
+            <button onclick="toggleModal(true)" class="text-[10px] font-bold text-white bg-amber-700 px-4 py-2 rounded-full uppercase shadow-md clickable">
+                데이터 입력 ⚙️
+            </button>
+        </div>
+    </nav>
+
+    <main class="flex-grow max-w-md mx-auto w-full px-5 py-8">
+        
+        <!-- 환자 정보 헤더 -->
+        <header class="text-center mb-8">
+            <h2 class="text-2xl font-bold text-stone-800 mb-2 leading-tight">
+                어르신 맞춤형<br><span class="text-amber-600">재활 성과 리포트</span>
+            </h2>
+            <div class="inline-block bg-stone-100 px-4 py-1 rounded-full">
+                <p id="patient-display" class="text-stone-500 text-[11px] font-bold uppercase tracking-wider">대상자: 홍길동 어르신</p>
+            </div>
+        </header>
+
+        <!-- 메인 리포트 카드 -->
+        <div class="card p-6 mb-6">
+            <div class="flex justify-center gap-2 mb-6">
+                <button onclick="switchView('physical')" id="tab-p" class="active-tab flex-1 py-3 rounded-2xl text-xs font-bold border transition-all">신체 지표</button>
+                <button onclick="switchView('cognitive')" id="tab-c" class="inactive-tab flex-1 py-3 rounded-2xl text-xs font-bold border transition-all">인지 지표</button>
+            </div>
+            
+            <div class="chart-container">
+                <canvas id="mainChart"></canvas>
+            </div>
+            
+            <div id="status-box" class="mt-8 text-[13px] leading-relaxed text-stone-600 bg-stone-50 p-4 rounded-xl border border-stone-100">
+                <!-- 분석 결과 자동 생성 -->
+            </div>
+        </div>
+
+        <!-- 하단 인터랙티브 버튼 (질문하신 부분) -->
+        <div class="grid grid-cols-2 gap-4 mb-6">
+            <button onclick="showDetail('mgmt')" class="card p-5 text-center flex flex-col items-center border-b-4 border-amber-600 clickable">
+                <div class="text-2xl mb-1">📅</div>
+                <div class="text-[12px] font-bold text-stone-800">분기별 관리</div>
+            </button>
+            <button onclick="showDetail('safety')" class="card p-5 text-center flex flex-col items-center border-b-4 border-emerald-500 clickable">
+                <div class="text-2xl mb-1">🛡️</div>
+                <div class="text-[12px] font-bold text-stone-800">안전 재활</div>
+            </button>
+        </div>
+
+        <!-- 상세 내용 영역 (평소 숨김) -->
+        <div id="detail-section" class="card p-6 mb-10 bg-stone-50 border-stone-200 hidden animate-fade-in">
+            <div id="detail-content"></div>
+            <button onclick="hideDetail()" class="mt-6 w-full py-2 text-[11px] font-bold text-stone-400 border-t border-stone-200">내용 닫기 ✕</button>
+        </div>
+
+    </main>
+
+    <!-- 입력 모달 -->
+    <div id="inputModal" class="modal">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl overflow-y-auto max-h-[85vh]">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="font-bold text-stone-800">평가 데이터 입력</h3>
+                <button onclick="toggleModal(false)" class="text-stone-300 text-2xl">✕</button>
+            </div>
+            
+            <div class="space-y-5">
+                <div>
+                    <label class="block text-[11px] font-bold text-stone-400 mb-1 ml-1">어르신 성함</label>
+                    <input type="text" id="in-name" class="input-field" value="홍길동" oninput="sync()">
+                </div>
+                
+                <div class="pt-2">
+                    <p class="text-[11px] font-black text-amber-700 mb-3 uppercase tracking-widest">신체 평가 (0-100점)</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="text-[10px] text-stone-400 ml-1">보행</label><input type="number" id="p1" class="input-field" value="85" oninput="sync()"></div>
+                        <div><label class="text-[10px] text-stone-400 ml-1">균형</label><input type="number" id="p2" class="input-field" value="78" oninput="sync()"></div>
+                        <div><label class="text-[10px] text-stone-400 ml-1">악력</label><input type="number" id="p3" class="input-field" value="70" oninput="sync()"></div>
+                        <div><label class="text-[10px] text-stone-400 ml-1">근력</label><input type="number" id="p4" class="input-field" value="75" oninput="sync()"></div>
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <p class="text-[11px] font-black text-amber-700 mb-3 uppercase tracking-widest">인지 평가 (0-20점)</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="text-[10px] text-stone-400 ml-1">지남력</label><input type="number" id="c1" class="input-field" value="16" oninput="sync()"></div>
+                        <div><label class="text-[10px] text-stone-400 ml-1">기억력</label><input type="number" id="c2" class="input-field" value="14" oninput="sync()"></div>
+                        <div><label class="text-[10px] text-stone-400 ml-1">주의력</label><input type="number" id="c3" class="input-field" value="18" oninput="sync()"></div>
+                        <div><label class="text-[10px] text-stone-400 ml-1">수행력</label><input type="number" id="c4" class="input-field" value="15" oninput="sync()"></div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="toggleModal(false)" class="w-full bg-stone-800 text-white font-bold py-4 rounded-2xl mt-8 clickable">저장 및 확인</button>
+        </div>
+    </div>
+
+    <footer class="bg-stone-900 text-stone-500 py-12 px-6 text-center">
+        <p class="text-[10px] italic">"어르신의 성취감을 데이터로 기록합니다."</p>
+        <p class="text-[9px] mt-4 opacity-30">© 2026 PT-CR Solution. Min-sun</p>
+    </footer>
+
+    <script>
+        let myChart = null;
+        let viewType = 'physical';
+        const state = {
+            name: "홍길동",
+            physical: [85, 78, 70, 75, 65],
+            cognitive: [16, 14, 18, 15, 17]
+        };
+
+        const detailData = {
+            mgmt: {
+                title: "📅 분기별 데이터 관리 시스템",
+                content: `
+                    <p class="text-xs text-stone-500 mb-4 leading-relaxed">단기적인 수치에 연연하지 않고 3개월 단위의 추이를 분석하여 어르신의 노화 속도를 늦춥니다.</p>
+                    <div class="space-y-2">
+                        <div class="bg-white p-3 rounded-xl border border-amber-100 text-[11px]"><strong class="text-amber-800">1단계:</strong> 입소 시 기초 기능 정밀 측정</div>
+                        <div class="bg-white p-3 rounded-xl border border-amber-100 text-[11px]"><strong class="text-amber-800">2단계:</strong> 주 2회 맞춤 재활 커리큘럼 실행</div>
+                        <div class="bg-white p-3 rounded-xl border border-amber-100 text-[11px]"><strong class="text-amber-800">3단계:</strong> 분기별 재평가 및 성과 리포트 발행</div>
+                    </div>
+                `
+            },
+            safety: {
+                title: "🛡️ 물리치료사 안전 재활 원칙",
+                content: `
+                    <p class="text-xs text-stone-500 mb-4 leading-relaxed">해부학적 지식을 바탕으로 통증 없이 즐겁게 움직일 수 있는 환경을 보장합니다.</p>
+                    <div class="space-y-2">
+                        <div class="bg-white p-3 rounded-xl border border-emerald-100 text-[11px]"><strong class="text-emerald-800 text-xs">ROM 준수:</strong> 무리한 관절 가동 방지</div>
+                        <div class="bg-white p-3 rounded-xl border border-emerald-100 text-[11px]"><strong class="text-emerald-800 text-xs">낙상 예방:</strong> 고유수용성 감각 중심 훈련</div>
+                        <div class="bg-white p-3 rounded-xl border border-emerald-100 text-[11px]"><strong class="text-emerald-800 text-xs">통증 케어:</strong> 운동 전후 부드러운 이완 요법</div>
+                    </div>
+                `
+            }
+        };
+
+        function toggleModal(s) { document.getElementById('inputModal').classList.toggle('active', s); }
+
+        function sync() {
+            state.name = document.getElementById('in-name').value;
+            document.getElementById('patient-display').innerText = `대상자: ${state.name} 어르신`;
+            state.physical = [parseInt(document.getElementById('p1').value)||0, parseInt(document.getElementById('p2').value)||0, parseInt(document.getElementById('p3').value)||0, parseInt(document.getElementById('p4').value)||0, 65];
+            state.cognitive = [parseInt(document.getElementById('c1').value)||0, parseInt(document.getElementById('c2').value)||0, parseInt(document.getElementById('c3').value)||0, parseInt(document.getElementById('c4').value)||0, 17];
+            update();
+        }
+
+        function switchView(t) {
+            viewType = t;
+            document.getElementById('tab-p').className = t==='physical' ? 'active-tab flex-1 py-3 rounded-2xl text-xs font-bold border' : 'inactive-tab flex-1 py-3 rounded-2xl text-xs font-bold border';
+            document.getElementById('tab-c').className = t==='cognitive' ? 'active-tab flex-1 py-3 rounded-2xl text-xs font-bold border' : 'inactive-tab flex-1 py-3 rounded-2xl text-xs font-bold border';
+            update();
+        }
+
+        function showDetail(k) {
+            const d = detailData[k];
+            document.getElementById('detail-content').innerHTML = `<h4 class="font-bold text-stone-800 mb-3">${d.title}</h4>${d.content}`;
+            document.getElementById('detail-section').classList.remove('hidden');
+            document.getElementById('detail-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function hideDetail() { document.getElementById('detail-section').classList.add('hidden'); }
+
+        function update() {
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            if(myChart) myChart.destroy();
+            
+            const isP = viewType === 'physical';
+            myChart = new Chart(ctx, {
+                type: isP ? 'radar' : 'bar',
+                data: {
+                    labels: isP ? ['보행', '균형', '악력', '근력', '유연성'] : ['지남력', '기억력', '주의력', '수행력', '언어력'],
+                    datasets: [{
+                        data: isP ? state.physical : state.cognitive,
+                        backgroundColor: isP ? 'rgba(180, 83, 9, 0.2)' : '#b45309',
+                        borderColor: '#b45309', borderWidth: 2, fill: true
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: isP ? { r: { min: 0, max: 100, ticks: { display: false } } } : { y: { beginAtZero: true, max: 20 } }
+                }
+            });
+
+            const sum = (isP ? state.physical : state.cognitive).reduce((a,b)=>a+b, 0);
+            const msg = isP ? (sum/5 > 70 ? "신체 기능이 안정적입니다. 독립 보행 유지가 가능합니다." : "하체 근력 및 균형 훈련 강화가 필요합니다.") 
+                            : (sum > 60 ? "인지 상태가 양호합니다. 사회적 교류를 권장합니다." : "주의력 및 기억력 자극 프로그램 비중을 높여야 합니다.");
+            document.getElementById('status-box').innerHTML = `<strong>📊 ${state.name} 어르신 분석:</strong> ${msg}`;
+        }
+
+        window.onload = update;
+    </script>
+</body>
+</html>
+
+
